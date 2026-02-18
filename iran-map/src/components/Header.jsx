@@ -8,6 +8,10 @@ export default function Header({
   selectionCount,
   drawingMode,
   onToggleDrawing,
+  pinMode,
+  pinnedLocation,
+  onTogglePinMode,
+  onClearPin,
 }) {
   return (
     <div className="header">
@@ -25,6 +29,18 @@ export default function Header({
       </div>
 
       <div className="header-left">
+        <button
+          className={`btn ${pinMode ? 'btn-active' : ''}`}
+          onClick={onTogglePinMode}
+          title="Pin exact map coordinates"
+        >
+          {pinMode ? 'Pin Mode: ON' : 'Pin Mode'}
+        </button>
+        {pinnedLocation && (
+          <button className="btn btn-danger" onClick={onClearPin}>
+            Clear Pin
+          </button>
+        )}
         {view === 'counties' && (
           <button
             className={`btn ${drawingMode ? 'btn-active' : ''}`}

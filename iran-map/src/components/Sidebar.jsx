@@ -12,6 +12,10 @@ export default function Sidebar({
   onRemoveSelection,
   onRemoveCustomZone,
   onClearCustomZones,
+  pinnedLocation,
+  pinnedPlaceName,
+  pinnedPlaceStatus,
+  onClearPin,
 }) {
   const [search, setSearch] = useState('')
   const [provinces, setProvinces] = useState([])
@@ -87,6 +91,14 @@ export default function Sidebar({
     }
     return customZones
   }, [customZones, view, currentProvince])
+
+  const formattedPin = useMemo(() => {
+    if (!pinnedLocation) return null
+    return {
+      lat: pinnedLocation.lat.toFixed(6),
+      lng: pinnedLocation.lng.toFixed(6),
+    }
+  }, [pinnedLocation])
 
   return (
     <div className={`sidebar ${open ? '' : 'collapsed'}`}>
@@ -202,6 +214,29 @@ export default function Sidebar({
       )}
 
       {/* Selection Summary */}
+      {formattedPin && (
+        <div className="pinned-summary">
+          <div className="summary-title">Pinned Location</div>
+          <div className="pin-row">
+            <span>Latitude</span>
+            <code>{formattedPin.lat}</code>
+          </div>
+          <div className="pin-row">
+            <span>Longitude</span>
+            <code>{formattedPin.lng}</code>
+          </div>
+          <div className="pin-place">
+            <span>Place</span>
+            <div className="pin-place-value">
+              {pinnedPlaceStatus === 'loading'
+                ? 'Loading place name...'
+                : (pinnedPlaceName || 'No name found')}
+            </div>
+          </div>
+          <button className="btn-clear-zones-sm" onClick={onClearPin}>Clear Pin</button>
+        </div>
+      )}
+
       {selectedCounties.size > 0 && (
         <div className="selection-summary">
           <div className="summary-title">

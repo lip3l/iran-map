@@ -8,6 +8,12 @@ const COUNTY_HOVER   = { color: '#2980b9', weight: 2.5, fillColor: '#2980b9', fi
 const COUNTY_SELECTED = { color: '#1e8449', weight: 3, fillColor: '#27ae60', fillOpacity: 0.32 }
 
 const ZONE_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#9b59b6', '#f39c12', '#1abc9c', '#e67e22', '#34495e']
+const PIN_ICON = L.divIcon({
+  className: 'pin-marker',
+  html: '<span aria-hidden="true">&#128205;</span>',
+  iconSize: [22, 22],
+  iconAnchor: [11, 22],
+})
 
 // ── Simplify freehand points (Ramer–Douglas–Peucker) ──
 function rdpSimplify(points, epsilon) {
@@ -43,6 +49,8 @@ export default function MapView({
   selectedCounties,
   customZones,
   drawingMode,
+  pinMode,
+  pinnedLocation,
   onDrillInto,
   onToggleCounty,
   onGoBack,
@@ -50,15 +58,19 @@ export default function MapView({
   onRemoveCustomZone,
   sidebarOpen,
   onSetDrawingMode,
+  onSetPinnedLocation,
 }) {
   const mapContainerRef = useRef(null)
   const mapRef = useRef(null)
   const provincesLayerRef = useRef(null)
   const countiesLayerRef = useRef(null)
   const customZonesLayerRef = useRef(null)
+  const pinnedMarkerRef = useRef(null)
   const provincesDataRef = useRef(null)
   const countiesCacheRef = useRef({})
   const selectedRef = useRef(selectedCounties)
+  const pinModeRef = useRef(pinMode)
+  const setPinnedLocationRef = useRef(onSetPinnedLocation)
 
   // Freehand drawing state
   const isDrawingRef = useRef(false)          // currently dragging to draw
@@ -71,6 +83,8 @@ export default function MapView({
   const [zoneName, setZoneName] = useState('')
 
   useEffect(() => { selectedRef.current = selectedCounties }, [selectedCounties])
+  useEffect(() => { pinModeRef.current = pinMode }, [pinMode])
+  useEffect(() => { setPinnedLocationRef.current = onSetPinnedLocation }, [onSetPinnedLocation])
 
   // ── Initialize map ──
   useEffect(() => {
@@ -214,6 +228,30 @@ export default function MapView({
   }, [drawingMode])
 
   // ── Save pending zone ──
+  // â”€â”€ Pin mode click capture â”€â”€
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const container = map.getContainer()
+    if (pinMode && !drawingMode) {
+      container.classList.add('pin-mode-active')
+    } else {
+      container.classList.remove('pin-mode-active')
+    }
+
+    const onMapClick = (event) => {
+      if (!pinMode || drawingMode || showNamePrompt) return
+      onSetPinnedLocation({ lat: event.latlng.lat, lng: event.latlng.lng })
+    }
+
+    map.on('click', onMapClick)
+    return () => {
+      map.off('click', onMapClick)
+      container.classList.remove('pin-mode-active')
+    }
+  }, [pinMode, drawingMode, showNamePrompt, onSetPinnedLocation])
+
   const saveZone = useCallback(() => {
     const polygon = pendingPolygonRef.current
     if (!polygon || !zoneName.trim()) return
@@ -297,6 +335,36 @@ export default function MapView({
     })
   }, [customZones, onRemoveCustomZone])
 
+  // â”€â”€ Render pinned marker â”€â”€
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    if (pinnedMarkerRef.current) {
+      map.removeLayer(pinnedMarkerRef.current)
+      pinnedMarkerRef.current = null
+    }
+
+    if (!pinnedLocation) return
+
+    const marker = L.marker([pinnedLocation.lat, pinnedLocation.lng], {
+      icon: PIN_ICON,
+      draggable: pinMode,
+    }).addTo(map)
+
+    marker.bindTooltip(
+      `${pinnedLocation.lat.toFixed(6)}, ${pinnedLocation.lng.toFixed(6)}`,
+      { direction: 'top', className: 'pin-tooltip' },
+    )
+
+    marker.on('dragend', (event) => {
+      const next = event.target.getLatLng()
+      onSetPinnedLocation({ lat: next.lat, lng: next.lng })
+    })
+
+    pinnedMarkerRef.current = marker
+  }, [pinnedLocation, pinMode, onSetPinnedLocation])
+
   // ── Clear layers helper ──
   const clearLayers = useCallback(() => {
     const map = mapRef.current
@@ -339,7 +407,11 @@ export default function MapView({
           setHoverInfo(null)
         })
 
-        layer.on('click', () => {
+        layer.on('click', (event) => {
+          if (pinModeRef.current) {
+            setPinnedLocationRef.current({ lat: event.latlng.lat, lng: event.latlng.lng })
+            return
+          }
           onDrillInto({ id, name_fa, name_en: name_en || '' })
         })
       },
@@ -379,7 +451,7 @@ export default function MapView({
         return !!feature.properties?.name_fa
       },
       onEachFeature: (feature, layer) => {
-        const { name_fa, name_en, province_fa } = feature.properties || {}
+        const { name_fa, name_en } = feature.properties || {}
         if (!name_fa) return
 
         layer.on('mouseover', () => {
@@ -397,7 +469,11 @@ export default function MapView({
           setHoverInfo(null)
         })
 
-        layer.on('click', () => {
+        layer.on('click', (event) => {
+          if (pinModeRef.current) {
+            setPinnedLocationRef.current({ lat: event.latlng.lat, lng: event.latlng.lng })
+            return
+          }
           onToggleCounty(province.id, province.name_fa, name_fa, name_en || '')
         })
       },
@@ -446,10 +522,16 @@ export default function MapView({
     <div className="map-wrapper">
       <div ref={mapContainerRef} className="map-container" />
 
-      {hoverInfo && !drawingMode && (
+      {hoverInfo && !drawingMode && !pinMode && (
         <div className="hover-info">
           <h3>{hoverInfo.title}</h3>
           <p>{hoverInfo.sub}</p>
+        </div>
+      )}
+
+      {pinMode && !drawingMode && !showNamePrompt && (
+        <div className="pin-hint">
+          Click map to place or move the pin
         </div>
       )}
 
